@@ -20,14 +20,20 @@ def find_image_path():
     for path in candidates:
         if path.is_file():
             return path
-    print(f'사진 파일을 찾을 수 없습니다: {name}')
+    if any(path.is_dir() for path in candidates):
+        print(f'폴더가 아니라 사진 파일을 지정해 주세요: {name}')
+    else:
+        print(f'사진 파일을 찾을 수 없습니다: {name}')
     print('사용법: python main24-2.py [사진 파일]')
     sys.exit(1)
 
 
-def save_drawing(image_path, drawing):
-    """그림을 '<사진 이름>_그림.jpg' 로 사진 옆에 저장합니다. 한글 경로도 되도록 imencode + tofile 을 씁니다."""
-    out_path = image_path.with_name(image_path.stem + '_그림.jpg')
+def save_full_size(sigma_s, sigma_r):
+    """원래 크기 사진을 그 값으로 그림화해 '<사진 이름>_그림_트랙바.jpg' 로 사진 옆에 저장합니다(main24-1 결과와 겹치지 않게).
+    한글 경로도 되도록 imencode + tofile 을 씁니다."""
+    print('원래 크기로 그림을 만드는 중…')
+    drawing = cv2.stylization(full_img, sigma_s=sigma_s, sigma_r=sigma_r)
+    out_path = image_path.with_name(image_path.stem + '_그림_트랙바.jpg')
     try:
         cv2.imencode('.jpg', drawing)[1].tofile(str(out_path))
     except (OSError, cv2.error) as e:
@@ -45,7 +51,7 @@ def has_display():
 
 def save_without_window(note):
     """창을 띄울 수 없을 때: 트랙바 기본값(100, 0.10)으로 원래 크기 그림을 한 번 만들어 저장하고 끝냅니다."""
-    save_drawing(image_path, cv2.stylization(full_img, sigma_s=100, sigma_r=0.10))
+    save_full_size(100, 0.10)
     print(note)
     sys.exit(0)
 
@@ -66,6 +72,7 @@ if img is None:
     sys.exit(1)
 full_img = img  # 저장할 때 쓰는 원래 크기 사진
 scale = min(1.0, PREVIEW_MAX_W / img.shape[1], PREVIEW_MAX_H / img.shape[0])
+# 줄인 사진은 윤곽선이 상대적으로 굵게 나와 저장본과 느낌이 다릅니다. sigma_s 를 같은 비율로 줄여 봐도 차이가 줄지 않아 값은 그대로 씁니다.
 img = cv2.resize(img, dsize=(0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_LINEAR)  # 미리보기는 줄인 사진으로 빠르게 계산합니다.
 
 def onChange(pos):
@@ -90,16 +97,21 @@ cv2.setTrackbarPos("sigma_r", WIN, 10)   # 트랙의 기본 위치 지정
 
 last_values = None   # 마지막으로 그림화한 값. 값이 바뀔 때만 다시 계산합니다.
 saved_values = None  # 마지막으로 저장한 값
+seen_visible = False  # 창이 보인다는 값(1)을 한 번이라도 읽었는지
 while True:
 
     key = cv2.waitKey(100) & 0xFF  # opencv에서 킷값을 입력받습니다. 100ms동안 킷값을 기다리다가 값이 없으면 이 줄의 코드 종료 후, 다음 코드 실행. q 값이 입력되면 반복문 종료
     if key == ord('q'):
         break
     if last_values is not None:  # 창의 X 버튼으로 닫았으면 반복문 종료
+        # 일부 OpenCV(GTK 등)는 이 값을 늘 -1(모름)로 돌려주므로, 1 을 본 뒤에 1 아래로 떨어질 때만 '닫힘'으로 봅니다.
         try:
-            if cv2.getWindowProperty(WIN, cv2.WND_PROP_VISIBLE) < 1:
-                break
+            visible = cv2.getWindowProperty(WIN, cv2.WND_PROP_VISIBLE)
         except cv2.error:
+            break
+        if visible >= 1:
+            seen_visible = True
+        elif seen_visible:
             break
 
     try:
@@ -118,9 +130,9 @@ while True:
         cv2.imshow(WIN, cartoon_img)
 
     if key == ord('s'):  # s 를 누르면 지금 값으로 원래 크기 그림을 저장합니다.
-        save_drawing(image_path, cv2.stylization(full_img, sigma_s=sigma_s_value, sigma_r=sigma_r_value))
+        save_full_size(sigma_s_value, sigma_r_value)
         saved_values = last_values
 
 cv2.destroyAllWindows() # 모든 창이 닫히고 종료됩니다.
 if last_values is not None and last_values != saved_values:  # 끝낼 때 마지막 값으로 한 번 더 저장합니다.
-    save_drawing(image_path, cv2.stylization(full_img, sigma_s=last_values[0], sigma_r=last_values[1]))
+    save_full_size(last_values[0], last_values[1])

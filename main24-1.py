@@ -18,7 +18,10 @@ def find_image_path():
     for path in candidates:
         if path.is_file():
             return path
-    print(f'사진 파일을 찾을 수 없습니다: {name}')
+    if any(path.is_dir() for path in candidates):
+        print(f'폴더가 아니라 사진 파일을 지정해 주세요: {name}')
+    else:
+        print(f'사진 파일을 찾을 수 없습니다: {name}')
     print('사용법: python main24-1.py [사진 파일]')
     sys.exit(1)
 
@@ -75,10 +78,15 @@ try:
 except cv2.error:  # 창 기능이 빠진 OpenCV(opencv-python-headless)
     print('이 OpenCV 에는 창 기능이 없어 그림 파일만 저장했습니다.')
     sys.exit(0)
+seen_visible = False  # 창이 보인다는 값(1)을 한 번이라도 읽었는지
 while cv2.waitKey(100) == -1:  # 아무 키나 누르거나 창의 X 버튼을 누르면 끝납니다.
+    # 일부 OpenCV(GTK 등)는 이 값을 늘 -1(모름)로 돌려주므로, 1 을 본 뒤에 1 아래로 떨어질 때만 '닫힘'으로 봅니다.
     try:
-        if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
-            break
+        visible = cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE)
     except cv2.error:
+        break
+    if visible >= 1:
+        seen_visible = True
+    elif seen_visible:
         break
 cv2.destroyAllWindows()
